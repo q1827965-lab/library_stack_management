@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>巡架</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f0f2f5;color:#333;min-height:100vh;padding-bottom:160px}
+/* Floor tabs */
+.ft{display:flex;background:#fff;border-bottom:1px solid #ddd;position:sticky;top:0;z-index:10}
+.ft button{flex:1;padding:12px 0;border:none;background:none;font-size:15px;color:#666;cursor:pointer}
+.ft button.active{color:#1a73e8;font-weight:700;border-bottom:3px solid #1a73e8}
+/* Session bar */
+.sbar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#f8f9fa;border-bottom:1px solid #eee;font-size:13px}
+.sbar select{flex:1;padding:6px 8px;border:1px solid #ddd;border-radius:6px;font-size:13px;background:#fff}
+.sbar button{padding:6px 12px;border:1px solid #ddd;border-radius:6px;background:#fff;font-size:12px;cursor:pointer;white-space:nowrap}
+.sbar .archived{color:#999;font-style:italic}
+/* Page tabs */
+.pt{display:flex;background:#fff;border-top:1px solid #ddd;position:fixed;bottom:0;left:0;right:0;z-index:20}
+.pt button{flex:1;padding:10px 0;border:none;background:none;font-size:14px;color:#666;cursor:pointer}
+.pt button.active{color:#1a73e8;font-weight:600}
+/* Pages */
+.page{display:none;padding:8px 12px 80px}
+.page.active{display:block}
+/* Shelf header */
+.sh{background:#fff;border-radius:12px;padding:12px 16px;margin-bottom:8px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.sh .pos{font-size:18px;font-weight:700;color:#1a73e8}
+.sh .lbl{font-size:14px;color:#555;word-break:break-all;margin-top:3px}
+.sh .meta{font-size:12px;color:#999;margin-top:3px}
+.sh .jump{display:flex;gap:6px;margin-top:8px}
+.sh .jump input{flex:1;padding:7px;border:1px solid #ddd;border-radius:6px;font-size:13px}
+.sh .jump button{padding:7px 12px;background:#1a73e8;color:#fff;border:none;border-radius:6px;font-size:13px;cursor:pointer}
+/* Status bar */
+.sb{display:flex;gap:8px;margin-bottom:6px;min-height:20px}
+.sb span{padding:2px 7px;border-radius:8px;font-size:11px;font-weight:600}
+.sm{background:#ffe0e0;color:#c62828}
+.sp{background:#fff3cd;color:#856404}
+.sc{background:#e8f5e9;color:#2e7d32}
+/* Book list */
+.bl{display:flex;flex-direction:column;gap:4px}
+.bc{background:#fff;border-radius:10px;padding:10px 12px;box-shadow:0 1px 2px rgba(0,0,0,.06);border-left:4px solid transparent;position:relative}
+.bc.missing{border-left-color:#e53935;background:#fff5f5}
+.bc.misplaced{border-left-color:#f9a825;background:#fffef5}
+.bc.done{border-left-color:#4caf50}
+.bc .title{font-size:14px;font-weight:600;color:#222;padding-right:50px}
+.bc .badge{position:absolute;top:10px;right:10px;font-size:10px;padding:2px 6px;border-radius:6px;font-weight:600}
+.badge-missing{background:#e53935;color:#fff}
+.badge-misplaced{background:#f9a825;color:#333}
+.arrow{display:inline-block;transition:transform .2s;font-size:14px;color:#999;position:absolute;top:12px;right:45px}
+.arrow.open{transform:rotate(180deg)}
+.bcl{display:none;margin-top:6px;padding-top:6px;border-top:1px solid #eee}
+.bcl.open{display:block}
+.bcr{display:flex;align-items:center;gap:6px;padding:3px 0;font-size:13px;color:#555}
+.bcr.detail-row{padding:5px 8px;margin:2px 0;border-radius:6px}
+.bcr.missing{color:#c62828}
+.bcr.misplaced{color:#856404}
+.bcr.pickable{padding:5px 8px;margin:2px 0;border-radius:6px;background:#f5f5f5;cursor:pointer}
+.bcr.pickable.picked{background:#e8f0fe;color:#1a73e8;font-weight:600}
+.detail{font-size:12px;color:#666;line-height:1.4;margin-top:4px}
+.detail .lbl{color:#999}
+/* Bottom nav */
+.bn{position:fixed;bottom:44px;left:0;right:0;background:#fff;border-top:1px solid #ddd;padding:8px 10px;display:flex;gap:6px;z-index:10}
+.bn button{flex:1;padding:10px 0;border:none;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer}
+.btn-prev{background:#e8e8e8;color:#555}
+.btn-next{background:#1a73e8;color:#fff}
+.btn-done{background:#4caf50;color:#fff}
+.btn-mark{background:#e53935;color:#fff}
+.btn-back{background:#ff9800;color:#fff}
+/* Mark hint */
+.mh{text-align:center;color:#e53935;font-size:12px;padding:4px 0 6px}
+/* Start */
+.start{text-align:center;padding:60px 20px}
+.start button{padding:14px 40px;background:#1a73e8;color:#fff;border:none;border-radius:10px;font-size:16px;font-weight:600;cursor:pointer;margin:6px}
+/* Modal */
+.modal-overlay{display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.5);z-index:100;align-items:flex-end;justify-content:center}
+.modal-overlay.show{display:flex}
+.mb{background:#fff;border-radius:16px 16px 0 0;width:100%;max-width:500px;padding:20px 16px 30px;max-height:90vh;overflow-y:auto}
+.mb h3{font-size:17px;margin-bottom:16px;text-align:center}
+.mb .field{margin-bottom:12px}
+.mb .field .lbl{font-size:12px;color:#888;margin-bottom:4px}
+.mb .field select{width:100%;padding:10px;border:1px solid #ddd;border-radius:8px;font-size:15px;background:#fff}
+.mb .toggle{display:flex;gap:8px}
+.mb .toggle button{flex:1;padding:10px;border:2px solid #ddd;border-radius:8px;background:#fff;font-size:15px;cursor:pointer}
+.mb .toggle button.sel{border-color:#1a73e8;background:#e8f0fe;color:#1a73e8;font-weight:600}
+.mb .ma{display:flex;gap:8px;margin-top:18px}
+.mb .ma button{flex:1;padding:12px;border:none;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer}
+.btn-cf{background:#1a73e8;color:#fff}
+.btn-cc{background:#ddd;color:#555}
+/* Search */
+.sbox{display:flex;gap:8px;margin-bottom:12px}
+.sbox input{flex:1;padding:12px;border:1px solid #ddd;border-radius:10px;font-size:15px}
+.sbox button{padding:12px 20px;background:#1a73e8;color:#fff;border:none;border-radius:10px;font-size:15px;cursor:pointer}
+.rc{background:#fff;padding:12px;border-radius:10px;margin-bottom:6px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.rc .info{font-size:14px;margin-bottom:4px}
+.rc .sub{font-size:12px;color:#888;margin-bottom:6px}
+.rc .act{text-align:right}
+.rc .act button{padding:6px 16px;border:none;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer}
+.btn-mp{background:#f9a825;color:#333}
+.btn-dd{background:#ccc;color:#555}
+/* Summary */
+.cards{display:flex;gap:8px;margin-bottom:14px}
+.cards .card{flex:1;background:#fff;padding:14px;border-radius:12px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.cards .card .num{font-size:26px;font-weight:700}
+.cards .card .lbl{font-size:12px;color:#999}
+.st{font-size:15px;font-weight:700;margin:14px 0 8px;display:flex;justify-content:space-between}
+.st .exp{font-size:12px;color:#1a73e8;background:none;border:none;cursor:pointer}
+.rec{background:#fff;padding:12px;border-radius:10px;margin-bottom:6px;box-shadow:0 1px 2px rgba(0,0,0,.06);display:flex;justify-content:space-between;align-items:center}
+.rec .info{flex:1;font-size:14px}
+.rec .info .sub{font-size:12px;color:#888;margin-top:2px}
+.rec .undo{padding:6px 12px;border:1px solid #ddd;border-radius:6px;background:#fff;font-size:12px;cursor:pointer}
+.emp{text-align:center;color:#999;padding:40px 0;font-size:14px}
+.toast{position:fixed;bottom:160px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:10px 24px;border-radius:20px;font-size:14px;z-index:200;opacity:0;transition:opacity .3s;pointer-events:none}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+
+<!-- Floor tabs -->
+<div class="ft">
+  <button data-floor="11" class="active" onclick="swFloor('11')">1F 一楼</button>
+  <button data-floor="12" onclick="swFloor('12')">2F 二楼</button>
+</div>
+
+<!-- Session bar -->
+<div class="sbar" id="session-bar">
+  <select id="session-sel" onchange="onSessionChange()"></select>
+  <button onclick="newSession()">+新建</button>
+  <button id="archive-btn" style="display:none" onclick="archiveSession()">归档</button>
+</div>
+
+<!-- ===== 巡架 ===== -->
+<div class="page active" id="page-scan">
+  <div id="scan-start" class="start">
+    <button onclick="showModal()">选择格子开始巡架</button>
+    <div id="quick-continue" style="display:none">
+      <button onclick="quickContinue()" style="background:#4caf50">继续上次巡架</button>
+    </div>
+    <div id="quick-seq-end" style="display:none">
+      <button onclick="quickSeqEnd()" style="background:#ff9800;color:#fff">跳到序列末尾 →</button>
+    </div>
+  </div>
+  <div id="scan-content" style="display:none">
+    <div class="sh">
+      <div class="pos" id="pos-info">-</div>
+      <div class="lbl" id="lbl-info">-</div>
+      <div class="meta" id="meta-info"></div>
+      <div class="jump">
+        <input id="jump-inp" placeholder="层架标查阅..." onkeydown="if(event.key==='Enter')jumpLabel()">
+        <button onclick="jumpLabel()">查阅</button>
+      </div>
+    </div>
+    <div class="sb" id="status-bar"></div>
+    <div class="mh" id="mark-hint" style="display:none">点选缺失的条码，选好后点"确认标记"</div>
+    <div class="bl" id="book-list"></div>
+  </div>
+</div>
+
+<!-- ===== 查书 ===== -->
+<div class="page" id="page-search">
+  <div class="sbox">
+    <input id="search-inp" placeholder="输入条码号或书名..." onkeydown="if(event.key==='Enter')doSearch()">
+    <button onclick="doSearch()">搜索</button>
+  </div>
+  <div id="search-results"></div>
+</div>
+
+<!-- ===== 汇总 ===== -->
+<div class="page" id="page-summary">
+  <div class="cards">
+    <div class="card"><div class="num" id="sm-1">0</div><div class="lbl">缺书</div></div>
+    <div class="card"><div class="num" id="sm-2">0</div><div class="lbl">错架</div></div>
+    <div class="card"><div class="num" id="sm-3">0</div><div class="lbl">已巡</div></div>
+  </div>
+  <div class="st">缺书记录 <span id="mc" style="font-weight:400;color:#999;font-size:13px"></span>
+    <button class="exp" onclick="expCSV('missing')">导出</button></div>
+  <div id="ml"></div>
+  <div class="st">错架记录 <span id="mpc" style="font-weight:400;color:#999;font-size:13px"></span>
+    <button class="exp" onclick="expCSV('misplaced')">导出</button></div>
+  <div id="pl"></div>
+</div>
+
+<!-- Bottom nav -->
+<div class="bn" id="bottom-nav" style="display:none">
+  <button class="btn-prev" onclick="goPrev()">上一格</button>
+  <button class="btn-next" id="btn-next" onclick="goNext()">下一格</button>
+  <button class="btn-back" id="btn-back" style="display:none;background:#ff9800;color:#fff" onclick="goLast()">回到末尾</button>
+  <button class="btn-done" id="btn-done" onclick="confirmDone()">确认完成</button>
+  <button id="btn-mark-confirm" style="display:none;background:#e53935;color:#fff;flex:1;padding:10px 0;border:none;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer" onclick="confirmMark()">标记缺书</button>
+  <button id="btn-supplement" style="background:#ff9800;color:#fff;flex:1;padding:10px 0;border:none;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer" onclick="showSupplement()">补录</button>
+</div>
+
+<!-- Page tabs -->
+<div class="pt">
+  <button class="active" data-page="scan" onclick="swPage('scan')">巡架</button>
+  <button data-page="search" onclick="swPage('search')">查书</button>
+  <button data-page="summary" onclick="swPage('summary')">汇总</button>
+</div>
+
+<!-- Shelf select modal -->
+<div class="modal-overlay" id="modal">
+  <div class="mb">
+    <h3 id="modal-title">选择格子</h3>
+    <div class="field"><div class="lbl">书架号</div><select id="sel-shelf"></select></div>
+    <div class="field"><div class="lbl">面</div>
+      <div class="toggle"><button id="side-A" onclick="pSide('A')">A</button><button id="side-B" onclick="pSide('B')">B</button></div></div>
+    <div class="field"><div class="lbl">列</div><select id="sel-col"></select></div>
+    <div class="field"><div class="lbl">层</div><select id="sel-layer"></select></div>
+    <div class="ma"><button class="btn-cc" onclick="clModal()">取消</button><button class="btn-cf" onclick="cfModal()">确认</button></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ===== STATE =====
+let floor='11', sessionId=null, curLabel=null, curData=null;
+let lastSel={shelf:'',side:'A',col:'',layer:''};
+let selBC=new Set(), optCache={}, sumLoaded=false;
+
+// ===== INIT =====
+window.onload=async function(){
+  await fetch('/api/options-all').then(r=>r.json()).then(d=>{
+    for(const f of['11','12']){const x=d[f];optCache[f]=x.shelves;
+    for(const[k,v]of Object.entries(x.cols))optCache[`${f}/${k}`]=v;
+    for(const[k,v]of Object.entries(x.layers))optCache[`${f}/${k}`]=v;}
+  });
+  await refreshSessions();
+  // quick continue
+  const last=localStorage.getItem(`last_${floor}`);
+  if(last){document.getElementById('quick-continue').style.display='block';}
+};
+
+// ===== FLOOR =====
+async function swFloor(f){
+  floor=f;
+  document.querySelectorAll('.ft button').forEach(b=>b.classList.toggle('active',b.dataset.floor===f));
+  curLabel=null;curData=null;
+  document.getElementById('scan-start').style.display='block';
+  document.getElementById('scan-content').style.display='none';
+  document.getElementById('bottom-nav').style.display='none';
+  await refreshSessions();
+  const last=localStorage.getItem(`last_${floor}`);
+  document.getElementById('quick-continue').style.display=last?'block':'none';
+  // 序列末尾
+  const seq=await(await fetch(`/api/sequence/${floor}`)).json();
+  if(seq.length){window._seqEndLabel=seq[seq.length-1].shelf_label;document.getElementById('quick-seq-end').style.display='block';}
+  else{window._seqEndLabel=null;document.getElementById('quick-seq-end').style.display='none';}
+}
+
+// ===== PAGES =====
+function swPage(p){
+  document.querySelectorAll('.pt button').forEach(b=>b.classList.toggle('active',b.dataset.page===p));
+  document.querySelectorAll('.page').forEach(pg=>pg.classList.remove('active'));
+  document.getElementById('page-'+p).classList.add('active');
+  if(p==='summary')loadSummary();
+}
+
+// ===== SESSIONS =====
+async function refreshSessions(){
+  const r=await fetch(`/api/sessions/${floor}`);
+  const data=await r.json();
+  const sel=document.getElementById('session-sel');
+  const hadActive=sessionId&&data.find(s=>s.id===sessionId&&s.status==='active');
+  sel.innerHTML='';
+  data.forEach(s=>{
+    const opt=document.createElement('option');
+    opt.value=s.id;
+    opt.textContent=(s.status==='archived'?'[归档] ':'')+s.name;
+    if(s.status==='archived')opt.style.color='#999';
+    sel.appendChild(opt);
+  });
+  if(data.length===0){
+    // 新建默认工作记录
+    const nr=await fetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({name:new Date().toISOString().slice(0,10),floor})});
+    const ns=await nr.json();
+    sessionId=ns.id;
+    await refreshSessions();
+    return;
+  }
+  if(!hadActive){
+    const active=data.find(s=>s.status==='active');
+    sessionId=active?active.id:data[0].id;
+  }
+  sel.value=sessionId;
+  updateArchiveBtn();
+}
+
+function onSessionChange(){
+  sessionId=parseInt(document.getElementById('session-sel').value);
+  curLabel=null;curData=null;
+  document.getElementById('scan-start').style.display='block';
+  document.getElementById('scan-content').style.display='none';
+  document.getElementById('bottom-nav').style.display='none';
+  updateArchiveBtn();
+}
+
+async function newSession(){
+  const name=prompt('工作记录名称',new Date().toISOString().slice(0,10));
+  if(!name)return;
+  const r=await fetch('/api/sessions',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({name,floor})});
+  const d=await r.json();
+  sessionId=d.id;
+  await refreshSessions();
+  document.getElementById('session-sel').value=sessionId;
+  updateArchiveBtn();
+}
+
+async function archiveSession(){
+  if(!sessionId||!confirm('确认归档此工作记录？归档后不可修改。'))return;
+  await fetch(`/api/sessions/${sessionId}/archive`,{method:'PUT'});
+  toast('已归档');
+  await refreshSessions();
+}
+
+function updateArchiveBtn(){
+  const sel=document.getElementById('session-sel');
+  const opt=sel.selectedOptions[0];
+  const isArchived=opt&&opt.textContent.startsWith('[归档]');
+  document.getElementById('archive-btn').style.display=(!isArchived&&sessionId)?'inline-block':'none';
+  // 归档记录只读
+  if(isArchived){
+    document.getElementById('btn-done').style.display='none';
+    document.getElementById('btn-mark').style.display='none';
+    document.getElementById('btn-next').style.display='none';
+  }
+}
+
+async function quickContinue(){
+  const label=localStorage.getItem(`last_${floor}`);
+  if(label)await visit(label);
+}
+async function quickSeqEnd(){
+  if(window._seqEndLabel)await visit(window._seqEndLabel);
+}
+
+// ===== MODAL =====
+function showModal(){document.getElementById('modal').classList.add('show');refAll();}
+function clModal(){document.getElementById('modal').classList.remove('show');}
+function refAll(){
+  const ss=document.getElementById('sel-shelf');
+  const shelves=optCache[floor]||[];
+  if(!lastSel.shelf||!shelves.includes(lastSel.shelf))lastSel.shelf=shelves[0]||'';
+  ss.innerHTML=shelves.map(v=>`<option value="${v}"${v===lastSel.shelf?' selected':''}>${v}</option>`).join('');
+  ss.onchange=function(){lastSel.shelf=this.value;refCols();};
+  uSide();refCols();
+}
+function pSide(s){lastSel.side=s;uSide();refCols();}
+function uSide(){document.getElementById('side-A').classList.toggle('sel',lastSel.side==='A');
+  document.getElementById('side-B').classList.toggle('sel',lastSel.side==='B');}
+function refCols(){
+  const key=`${floor}/${lastSel.shelf}/${lastSel.side}`;
+  const cols=optCache[key]||[];
+  const sc=document.getElementById('sel-col');
+  if(!lastSel.col||!cols.includes(lastSel.col))lastSel.col=cols[0]||'';
+  sc.innerHTML=cols.map(v=>`<option value="${v}"${v===lastSel.col?' selected':''}>${v}</option>`).join('');
+  sc.onchange=function(){lastSel.col=this.value;refLayers();};
+  refLayers();
+}
+function refLayers(){
+  const key=`${floor}/${lastSel.shelf}/${lastSel.side}/${lastSel.col}`;
+  const layers=optCache[key]||[];
+  const sl=document.getElementById('sel-layer');
+  if(!lastSel.layer||!layers.includes(lastSel.layer))lastSel.layer=layers[0]||'';
+  sl.innerHTML=layers.map(v=>`<option value="${v}"${v===lastSel.layer?' selected':''}>${v}</option>`).join('');
+  sl.onchange=function(){lastSel.layer=this.value;};
+}
+function cfModal(){
+  const label=floor+
+    document.getElementById('sel-shelf').value+
+    lastSel.side+
+    document.getElementById('sel-col').value+
+    document.getElementById('sel-layer').value;
+  clModal();visit(label);
+}
+function esc(s){return(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+
+// ===== VISIT =====
+async function visit(label,opts={}){
+  const r=await fetch(`/api/visit/${label}`,{method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({session_id:sessionId})});
+  if(!r.ok){toast('格子不存在');return;}
+  const d=await r.json();
+  curLabel=label;curData=d;
+  localStorage.setItem(`last_${floor}`,label);
+  document.getElementById('scan-start').style.display='none';
+  document.getElementById('scan-content').style.display='block';
+  document.getElementById('bottom-nav').style.display='flex';
+  selBC.clear();updateMarkBtn();
+  render(d);
+}
+
+function render(d){
+  const fn=d.floor==='11'?'1F':'2F';
+  document.getElementById('pos-info').textContent=`${fn} 第${d.visit_order||'?'}个${d.completed?' ✓':''}`;
+  document.getElementById('lbl-info').textContent=d.shelf_label;
+  document.getElementById('meta-info').textContent=`预排:${d.shelf_order} | ${d.book_count}本书`;
+
+  const mc=d.books.filter(b=>b.status==='missing').length;
+  const pc=d.books.filter(b=>b.status==='misplaced').length;
+  document.getElementById('status-bar').innerHTML=
+    (d.completed?'<span class="sc">已确认</span>':'')+
+    (mc?`<span class="sm">缺${mc}本</span>`:'')+
+    (pc?`<span class="sp">错架${pc}本</span>`:'')+
+    (d.supplements&&d.supplements.length?`<span style="background:#fff3e0;color:#e65100;padding:2px 7px;border-radius:8px;font-size:11px;font-weight:600">补${d.supplements.length}本</span>`:'');
+
+  // 按钮状态
+  const isDone=d.completed;
+  document.getElementById('btn-done').style.display=isDone?'none':'inline-block';
+  document.getElementById('btn-supplement').style.display=isDone?'none':'inline-block';
+  updateMarkBtn();
+
+  if(isDone){
+    document.getElementById('status-bar').innerHTML+='<span class="sc">已完成</span>';
+  }
+
+  // 按题名合组
+  const groups={};
+  for(const b of d.books){
+    const k=b.title||'(无题名)';
+    if(!groups[k])groups[k]=[];
+    groups[k].push(b);
+  }
+  const list=document.getElementById('book-list');
+  let html=Object.entries(groups).map(([title,copies])=>{
+    const hasM=copies.some(c=>c.status==='missing');
+    const hasP=copies.some(c=>c.status==='misplaced');
+    let cls='bc';
+    if(hasM)cls+=' missing';
+    else if(hasP)cls+=' misplaced';
+    let badge='';
+    if(hasM)badge='<span class="badge badge-missing">缺书</span>';
+    else if(hasP)badge='<span class="badge badge-misplaced">错架</span>';
+    const cn=copies[0].call_number||'';
+    const isbn=copies[0].isbn||'';
+    const au=copies[0].author||'';
+    const pub=copies[0].publisher||'';
+    const bcHtml=copies.map(c=>{
+      let cr='bcr';
+      let bb='';
+      if(c.status==='missing'){cr+=' missing';bb='<span class="badge badge-missing" style="font-size:9px;padding:1px 4px">缺</span>';}
+      if(c.status==='misplaced'){cr+=' misplaced';bb='<span class="badge badge-misplaced" style="font-size:9px;padding:1px 4px">错</span> <button onclick="event.stopPropagation();resolveMisplaced(\''+c.barcode+'\',this)" style="font-size:10px;padding:1px 5px;border:1px solid #4caf50;border-radius:4px;background:#e8f5e9;color:#2e7d32;cursor:pointer;margin-left:4px">放回原位</button>';}
+      if(c.status==='normal'){cr+=' pickable';if(selBC.has(c.barcode))cr+=' picked';}
+      const onclick=c.status==='normal'?`event.stopPropagation();togBC('${c.barcode}',this)`:'';
+      return`<div class="${cr}" onclick="${onclick}">${bb}<span>${esc(c.barcode)}</span></div>`;
+    }).join('');
+    return`<div class="${cls}" onclick="this.querySelector('.bcl').classList.toggle('open');this.querySelector('.arrow').classList.toggle('open')">
+      ${badge}
+      <div class="title">${esc(title)} <span style="font-weight:400;color:#888;font-size:12px">(${copies.length}册)</span></div>
+      <span class="arrow">&#9660;</span>
+      <div class="bcl">${bcHtml}
+        <div class="detail" style="display:block;margin-top:6px">
+          <div><span class="lbl">索书号</span> ${esc(cn)}</div>
+          <div><span class="lbl">ISBN</span> ${esc(isbn)}</div>
+          <div><span class="lbl">作者</span> ${esc(au)}</div>
+          <div><span class="lbl">出版社</span> ${esc(pub)}</div></div></div></div>`;
+  }).join('');
+
+  // 补录条目
+  if(d.supplements&&d.supplements.length){
+    const suppHtml=d.supplements.map(s=>`
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;font-size:13px;color:#e65100">
+        <span>📋 ${esc(s.barcode)} <span style="font-size:11px;color:#999">补录</span></span>
+        <span style="font-size:11px;color:#999">${s.mark_time}</span>
+      </div>`).join('');
+    html+=`<div class="bc" style="border-left-color:#ff9800;background:#fffaf5">
+      <div class="title" style="color:#e65100">补录图书 <span style="font-weight:400;font-size:12px">(${d.supplements.length}册)</span></div>
+      <span class="arrow" style="position:absolute;top:12px;right:45px;font-size:14px;color:#ff9800">&#9660;</span>
+      <div class="bcl" style="display:none;margin-top:6px;padding-top:6px;border-top:1px solid #ffe0b2">${suppHtml}</div></div>`;
+  }
+
+  list.innerHTML=html;
+}
+
+function togBC(bc,el){if(selBC.has(bc))selBC.delete(bc);else selBC.add(bc);
+  el.classList.toggle('picked');updateMarkBtn();}
+function updateMarkBtn(){
+  const btn=document.getElementById('btn-mark-confirm');
+  btn.style.display=selBC.size?'inline-block':'none';
+  btn.textContent=`标记缺书(${selBC.size})`;
+}
+
+// ===== NAV =====
+async function goNext(){
+  const order=curData?.visit_order||0;
+  const r=await fetch(`/api/next-shelf/${floor}?session_id=${sessionId}&visit_order=${order}`);
+  const d=await r.json();
+  if(d.shelf_label){await visit(d.shelf_label);}
+  else{showModal();}
+}
+async function goPrev(){
+  if(curData&&curData.prev_seq_label){await visit(curData.prev_seq_label);}
+  else{toast('已是第一个');}
+}
+async function goLast(){
+  // 跳到楼层序列中最后一个未完成
+  const r=await fetch(`/api/next-shelf/${floor}?session_id=${sessionId}&visit_order=0`);
+  const d=await r.json();
+  if(d.shelf_label){await visit(d.shelf_label);}
+  else{toast('全部已完成');}
+}
+async function jumpLabel(){
+  const label=document.getElementById('jump-inp').value.trim();
+  if(!label)return;
+  await visit(label);
+}
+
+// ===== COMPLETE =====
+async function confirmDone(){
+  if(!curLabel||!sessionId)return;
+  const r=await fetch(`/api/complete/${curLabel}`,{method:'POST',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify({session_id:sessionId})});
+  if(r.ok){
+    toast('已确认完成');
+    // 刷新当前状态
+    await visit(curLabel);
+  }
+}
+
+// ===== MARK =====
+async function confirmMark(){
+  if(!selBC.size){toast('请先展开并选中缺失的条码');return;}
+  const r=await fetch('/api/mark-missing',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({barcodes:Array.from(selBC),shelf_label:curLabel})});
+  const d=await r.json();toast(`已标记${d.count}本缺书`);
+  selBC.clear();updateMarkBtn();
+  const r2=await fetch(`/api/shelf/${curLabel}`);curData=await r2.json();render(curData);}
+
+// ===== SUPPLEMENT =====
+function showSupplement(){
+  const input=prompt('输入补录条码号（多个用逗号或换行分隔）');
+  if(!input||!input.trim())return;
+  const barcodes=input.split(/[\s,]+/).map(s=>s.trim()).filter(Boolean);
+  if(!barcodes.length)return;
+  addSupplement(barcodes);
+}
+async function addSupplement(barcodes){
+  const r=await fetch('/api/supplement',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({barcodes,shelf_label:curLabel})});
+  if(r.ok){toast(`已补录${barcodes.length}本`);await visit(curLabel);}
+}
+
+// ===== SEARCH =====
+async function doSearch(){
+  const q=document.getElementById('search-inp').value.trim();if(!q)return;
+  if(/^\d+$/.test(q)){const r=await fetch(`/api/book/${q}`);if(r.ok){showResults([await r.json()]);return;}}
+  const r=await fetch(`/api/book/search?q=${encodeURIComponent(q)}`);showResults(await r.json());}
+function showResults(rs){
+  document.getElementById('search-results').innerHTML=rs.length?rs.map(r=>`
+    <div class="rc"><div class="info"><strong>${esc(r.title)}</strong></div>
+    <div class="info">条码:${esc(r.barcode)}</div>
+    <div class="sub">索书号:${esc(r.call_number)} | 应在:${esc(r.shelf_label)}</div>
+    <div class="act">${r.status==='misplaced'?'<button class="btn-dd">已标记错架</button>'
+      :`<button class="btn-mp" onclick="mp('${r.barcode}',this)">标记错架</button>`}</div></div>`).join('')
+    :'<div class="emp">未找到</div>';}
+async function mp(bc,btn){const r=await fetch('/api/mark-misplaced',{method:'POST',
+  headers:{'Content-Type':'application/json'},body:JSON.stringify({barcode:bc})});
+  if(r.ok){btn.textContent='已标记错架';btn.className='btn-dd';btn.disabled=true;toast('已标记错架');}}
+
+async function resolveMisplaced(bc,btn){
+  // 查找 misplaced id
+  const r=await fetch(`/api/book/${bc}`);
+  if(!r.ok)return;
+  // 通过全局 misplaced 列表找到 id... 实际上需要查 misplaced API
+  const mr=await fetch('/api/misplaced');
+  const data=await mr.json();
+  const rec=data.find(m=>m.barcode===bc&&!m.resolved);
+  if(!rec){toast('未找到错架记录');return;}
+  const rr=await fetch(`/api/mark-misplaced/${rec.id}/resolve`,{method:'PUT'});
+  if(rr.ok){
+    btn.textContent='已放回';btn.style.background='#e0e0e0';btn.style.color='#888';btn.style.border='1px solid #ccc';
+    btn.disabled=true;toast('已标记放回原位');
+    // 刷新显示
+    const r2=await fetch(`/api/shelf/${curLabel}`);curData=await r2.json();render(curData);
+  }
+}
+
+// ===== SUMMARY =====
+async function loadSummary(){if(sumLoaded)return;sumLoaded=true;
+  const[st,mi,mp]=await Promise.all([fetch('/api/stats'),fetch('/api/missing'),fetch('/api/misplaced')]);
+  const S=await st.json(),M=await mi.json(),P=await mp.json();
+  document.getElementById('sm-1').textContent=S.missing_count;
+  document.getElementById('sm-2').textContent=S.misplaced_count;
+  document.getElementById('sm-3').textContent=S.completed_shelves;
+  document.getElementById('mc').textContent=`(${M.length})`;
+  document.getElementById('mpc').textContent=`(${P.length})`;
+  document.getElementById('ml').innerHTML=M.length?M.map(m=>`
+    <div class="rec"><div class="info"><div>${esc(m.title)}</div><div class="sub">条码:${esc(m.barcode)} | ${esc(m.shelf_label)} | ${m.mark_time}</div></div>
+    <button class="undo" onclick="um(${m.id})">撤销</button></div>`).join(''):'<div class="emp">暂无</div>';
+  document.getElementById('pl').innerHTML=P.length?P.map(m=>`
+    <div class="rec"><div class="info"><div>${esc(m.title)}</div><div class="sub">条码:${esc(m.barcode)} | 应在:${esc(m.expected_shelf)} | ${m.mark_time}</div></div>
+    <button class="undo" onclick="up(${m.id})">撤销</button></div>`).join(''):'<div class="emp">暂无</div>';}
+async function um(id){await fetch(`/api/mark-missing/${id}`,{method:'DELETE'});sumLoaded=false;loadSummary();}
+async function up(id){await fetch(`/api/mark-misplaced/${id}`,{method:'DELETE'});sumLoaded=false;loadSummary();}
+async function expCSV(t){const r=await fetch(`/api/${t}`);const data=await r.json();
+  if(!data.length){toast('无数据');return;}
+  let csv='\uFEFF条码号,书名,层架标,时间\n';
+  data.forEach(d=>csv+=`${d.barcode},"${d.title}",${d.shelf_label||d.expected_shelf||''},${d.mark_time}\n`);
+  const b=new Blob([csv],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(b);
+  a.download=`${t}_${new Date().toISOString().slice(0,10)}.csv`;a.click();}
+function toast(m){const el=document.getElementById('toast');
+  el.textContent=m;el.classList.add('show');clearTimeout(el._tid);
+  el._tid=setTimeout(()=>el.classList.remove('show'),2000);}
+</script>
+</body>
+</html>
